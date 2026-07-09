@@ -5,7 +5,6 @@ import { useWorkoutAnatomyStore } from "../store/workoutAnatomyStore";
 import { getModelMeshNames, resolveMuscleFromObject } from "../utils/meshMapping";
 import { LabelOverlay } from "../components/LabelOverlay";
 import { DevelopmentMuscleModel } from "./DevelopmentMuscleModel";
-import { FriendlyFace } from "./FriendlyFace";
 import { ModelLoader } from "./ModelLoader";
 import { MuscleHighlighter } from "./MuscleHighlighter";
 
@@ -81,7 +80,6 @@ export function MuscleModel({ onSceneReady }: MuscleModelProps) {
       <ModelLoader path="models/anatomy/muscles.glb" onLoadStart={handleLoadStart} onModelReady={handleModelReady} onMissing={handleMissing} />
       {useDevelopmentModel ? (
         <group onPointerDown={handlePointerDown}>
-          <FriendlyFace />
           <DevelopmentMuscleModel onSceneReady={handleDevelopmentSceneReady} />
           {scene ? <MuscleHighlighter scene={scene} /> : null}
           {scene ? <LabelOverlay scene={scene} /> : null}
@@ -89,7 +87,6 @@ export function MuscleModel({ onSceneReady }: MuscleModelProps) {
       ) : null}
       {!useDevelopmentModel && scene ? (
         <group onPointerDown={handlePointerDown}>
-          <FriendlyFace />
           <primitive object={scene} />
           <MuscleHighlighter scene={scene} />
           <LabelOverlay scene={scene} />

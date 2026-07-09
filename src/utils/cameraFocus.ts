@@ -20,7 +20,12 @@ export function getFocusTarget(scene: THREE.Object3D | null, muscleId: string | 
     }
   }
 
-  return new THREE.Vector3(0, 0.12, 0);
+  if (scene) {
+    scene.updateMatrixWorld(true);
+    return new THREE.Box3().setFromObject(scene).getCenter(new THREE.Vector3());
+  }
+
+  return new THREE.Vector3(0, 0, 0);
 }
 
 export function getFocusDistance(scene: THREE.Object3D | null, muscleId: string | null): number {
@@ -33,7 +38,16 @@ export function getFocusDistance(scene: THREE.Object3D | null, muscleId: string 
     }
   }
 
-  return 5.6;
+  if (scene) {
+    scene.updateMatrixWorld(true);
+    const size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
+    const maxDimension = Math.max(size.x, size.y, size.z);
+    if (Number.isFinite(maxDimension) && maxDimension > 0) {
+      return Math.max(6.2, maxDimension * 1.75);
+    }
+  }
+
+  return 6.2;
 }
 
 export function getCameraPosition(cameraView: CameraView, target: THREE.Vector3, distance: number): THREE.Vector3 {

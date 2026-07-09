@@ -13,7 +13,6 @@ export function CameraController({ scene }: CameraControllerProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera, gl } = useThree();
   const cameraView = useWorkoutAnatomyStore((state) => state.cameraView);
-  const selectedMuscleId = useWorkoutAnatomyStore((state) => state.selectedMuscleId);
   const isolatedMuscleId = useWorkoutAnatomyStore((state) => state.isolatedMuscleId);
 
   useEffect(() => {
@@ -21,8 +20,8 @@ export function CameraController({ scene }: CameraControllerProps) {
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 1.2;
-    controls.maxDistance = 9;
-    controls.target.set(0, 0.2, 0);
+    controls.maxDistance = 12;
+    controls.target.set(0, 0, 0);
     controlsRef.current = controls;
 
     return () => {
@@ -32,7 +31,7 @@ export function CameraController({ scene }: CameraControllerProps) {
   }, [camera, gl]);
 
   useEffect(() => {
-    const focusMuscleId = isolatedMuscleId ?? selectedMuscleId;
+    const focusMuscleId = isolatedMuscleId;
     const target = getFocusTarget(scene, focusMuscleId);
     const distance = getFocusDistance(scene, focusMuscleId);
     const position = getCameraPosition(cameraView, target, distance);
@@ -45,7 +44,7 @@ export function CameraController({ scene }: CameraControllerProps) {
       controlsRef.current.target.copy(target);
       controlsRef.current.update();
     }
-  }, [camera, cameraView, isolatedMuscleId, scene, selectedMuscleId]);
+  }, [camera, cameraView, isolatedMuscleId, scene]);
 
   useFrame(() => {
     controlsRef.current?.update();

@@ -149,13 +149,36 @@ function annotateImportedMuscles(scene: THREE.Object3D): void {
   });
 }
 
+function getSideMarkerCounts(scene: THREE.Object3D): { left: number; right: number } {
+  let left = 0;
+  let right = 0;
+
+  scene.traverse((object) => {
+    if (!object.name) {
+      return;
+    }
+
+    const name = object.name.toLowerCase();
+    if (/(^|[\s._-])(l|left)($|[\s._-])/.test(name)) {
+      left += 1;
+    }
+    if (/(^|[\s._-])(r|right)($|[\s._-])/.test(name)) {
+      right += 1;
+    }
+  });
+
+  return { left, right };
+}
 function mirrorSingleSidedModel(scene: THREE.Object3D): void {
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene);
   const size = box.getSize(new THREE.Vector3());
   const crossesMidline = box.min.x < 0 && box.max.x > 0;
+  const sideMarkers = getSideMarkerCounts(scene);
+  const hasSingleNamedSide =
+    (sideMarkers.right >= 8 && sideMarkers.left === 0) || (sideMarkers.left >= 8 && sideMarkers.right === 0);
 
-  if (crossesMidline || size.x === 0) {
+  if ((crossesMidline && !hasSingleNamedSide) || size.x === 0) {
     return;
   }
 
