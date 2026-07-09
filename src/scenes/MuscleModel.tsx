@@ -78,7 +78,7 @@ export function MuscleModel({ onSceneReady }: MuscleModelProps) {
 
   return (
     <>
-      <ModelLoader path="/models/anatomy/muscles.glb" onLoadStart={handleLoadStart} onModelReady={handleModelReady} onMissing={handleMissing} />
+      <ModelLoader path="models/anatomy/muscles.glb" onLoadStart={handleLoadStart} onModelReady={handleModelReady} onMissing={handleMissing} />
       {useDevelopmentModel ? (
         <group onPointerDown={handlePointerDown}>
           <FriendlyFace />

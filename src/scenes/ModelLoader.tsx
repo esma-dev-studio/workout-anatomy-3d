@@ -12,19 +12,21 @@ type ModelLoaderProps = {
 };
 
 const missingMessage = "人体3Dモデルを読み込めませんでした。public/models/anatomy/muscles.glb と public/draco/ を確認してください。";
-const dracoDecoderPath = "/draco/";
+function resolvePublicPath(path: string) {
+  return `${import.meta.env.BASE_URL}${path.replace(/^\/+/, "")}`;
+}
 
 export function ModelLoader({ path, onLoadStart, onModelReady, onMissing }: ModelLoaderProps) {
   useEffect(() => {
     let cancelled = false;
     const loader = new GLTFLoader();
     const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(dracoDecoderPath);
+    dracoLoader.setDecoderPath(resolvePublicPath("draco/"));
     loader.setDRACOLoader(dracoLoader);
 
     onLoadStart();
     loader.load(
-      path,
+      resolvePublicPath(path),
       (gltf) => {
         if (cancelled) {
           return;
