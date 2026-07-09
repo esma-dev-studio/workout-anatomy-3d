@@ -1,46 +1,57 @@
-// ============================================================================
-// カテゴリ定義・モデルパス・種目↔筋肉の解決ヘルパー
-// ============================================================================
-import type { Exercise, MuscleCategory, Muscle, MuscleRole } from '../types/workoutAnatomy';
-import { MUSCLES_BY_ID } from './muscles';
+import { exercises } from "./exercises";
+import { muscles } from "./muscles";
+import type { DisplayMode, Exercise, ExerciseMuscleMap, Muscle, MuscleRole } from "../types/workoutAnatomy";
 
-export interface CategoryMeta {
-  id: MuscleCategory;
-  nameJa: string;
+export const musclesById = new Map<string, Muscle>(muscles.map((muscle) => [muscle.id, muscle]));
+
+export const exercisesById = new Map<string, Exercise>(exercises.map((exercise) => [exercise.id, exercise]));
+
+export function getExerciseById(exerciseId: string): Exercise {
+  return exercisesById.get(exerciseId) ?? exercises[0];
 }
 
-/** 筋肉・種目のカテゴリ(サイドバーのフィルタ兼用) */
-export const CATEGORIES: CategoryMeta[] = [
-  { id: 'chest', nameJa: '胸' },
-  { id: 'back', nameJa: '背中' },
-  { id: 'shoulder', nameJa: '肩' },
-  { id: 'arm', nameJa: '腕' },
-  { id: 'leg', nameJa: '脚' },
-  { id: 'core', nameJa: '体幹' },
-];
+export function getMuscleById(muscleId: string | null): Muscle | null {
+  if (!muscleId) {
+    return null;
+  }
 
-export const CATEGORY_LABEL: Record<MuscleCategory, string> = Object.fromEntries(
-  CATEGORIES.map((c) => [c.id, c.nameJa]),
-) as Record<MuscleCategory, string>;
-
-/** モデルファイル(Vite base を考慮) */
-export const MUSCLES_URL = `${import.meta.env.BASE_URL}models/anatomy/muscles.glb`;
-export const DRACO_PATH = `${import.meta.env.BASE_URL}draco/`;
-
-export interface ResolvedTarget {
-  muscle: Muscle;
-  role: MuscleRole;
-  intensity: number;
+  return musclesById.get(muscleId) ?? null;
 }
 
-/** 種目の targetMuscles を筋肉マスタで解決する(役割順にソート) */
-export function resolveExerciseMuscles(exercise: Exercise): ResolvedTarget[] {
-  const order: Record<MuscleRole, number> = { primary: 0, secondary: 1, stabilizer: 2, warning: 3 };
-  return exercise.targetMuscles
-    .map((t) => {
-      const muscle = MUSCLES_BY_ID[t.muscleId];
-      return muscle ? { muscle, role: t.role, intensity: t.intensity } : null;
-    })
-    .filter((x): x is ResolvedTarget => x !== null)
-    .sort((a, b) => order[a.role] - order[b.role] || b.intensity - a.intensity);
+export function isRoleVisible(role: MuscleRole, displayMode: DisplayMode): boolean {
+  if (displayMode === "primaryOnly") {
+    return role === "primary";
+  }
+
+  if (displayMode === "primaryAndSecondary") {
+    return role === "primary" || role === "secondary" || role === "stabilizer";
+  }
+
+  return true;
+}
+
+export function getVisibleTargets(exercise: Exercise, displayMode: DisplayMode): ExerciseMuscleMap[] {
+  return exercise.targetMuscles.filter((target) => isRoleVisible(target.role, displayMode));
+}
+
+export function getTargetMap(exercise: Exercise, displayMode: DisplayMode): Map<string, ExerciseMuscleMap> {
+  return new Map(getVisibleTargets(exercise, displayMode).map((target) => [target.muscleId, target]));
+}
+
+export function groupTargetsByRole(exercise: Exercise): Record<MuscleRole, Muscle[]> {
+  const groups: Record<MuscleRole, Muscle[]> = {
+    primary: [],
+    secondary: [],
+    stabilizer: [],
+    warning: [],
+  };
+
+  for (const target of exercise.targetMuscles) {
+    const muscle = musclesById.get(target.muscleId);
+    if (muscle) {
+      groups[target.role].push(muscle);
+    }
+  }
+
+  return groups;
 }

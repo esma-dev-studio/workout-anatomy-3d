@@ -1,52 +1,52 @@
-// ============================================================================
-// モデル読み込みラッパー
-//  - Suspense: 読み込み中インジケータ
-//  - ErrorBoundary: GLB未配置/読み込み失敗時に明確なエラーを表示
-// ============================================================================
-import { Component, Suspense, type ReactNode } from 'react';
-import { Html } from '@react-three/drei';
-import { MuscleModel } from './MuscleModel';
-import { MUSCLES_URL } from '../data/muscleMap';
+import { useEffect } from "react";
+import * as THREE from "three";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { getModelMeshNames, normalizeAnatomyScene } from "../utils/meshMapping";
 
-function CenterMessage({ children, tone }: { children: ReactNode; tone: 'info' | 'error' }) {
-  return (
-    <Html center>
-      <div className={`model-message model-message--${tone}`}>{children}</div>
-    </Html>
-  );
-}
+type ModelLoaderProps = {
+  path: string;
+  onLoadStart: () => void;
+  onModelReady: (scene: THREE.Object3D, meshNames: string[]) => void;
+  onMissing: (message: string) => void;
+};
 
-class ModelErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  state = { hasError: false };
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  componentDidCatch(err: unknown) {
-    // eslint-disable-next-line no-console
-    console.error('[ModelLoader] 3Dモデルの読み込みに失敗しました:', err);
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <CenterMessage tone="error">
-          <strong>人体3Dモデルが未配置です。</strong>
-          <br />
-          <code>{MUSCLES_URL}</code> を配置してください。
-          <br />
-          （<code>public/models/anatomy/muscles.glb</code>）
-        </CenterMessage>
-      );
-    }
-    return this.props.children;
-  }
-}
+const missingMessage = "人体3Dモデルを読み込めませんでした。public/models/anatomy/muscles.glb と public/draco/ を確認してください。";
+const dracoDecoderPath = "/draco/";
 
-export function ModelLoader() {
-  return (
-    <ModelErrorBoundary>
-      <Suspense fallback={<CenterMessage tone="info">3D筋肉モデルを読み込み中…</CenterMessage>}>
-        <MuscleModel />
-      </Suspense>
-    </ModelErrorBoundary>
-  );
+export function ModelLoader({ path, onLoadStart, onModelReady, onMissing }: ModelLoaderProps) {
+  useEffect(() => {
+    let cancelled = false;
+    const loader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(dracoDecoderPath);
+    loader.setDRACOLoader(dracoLoader);
+
+    onLoadStart();
+    loader.load(
+      path,
+      (gltf) => {
+        if (cancelled) {
+          return;
+        }
+
+        const scene = normalizeAnatomyScene(gltf.scene);
+        const meshNames = getModelMeshNames(scene);
+        onModelReady(scene, meshNames);
+      },
+      undefined,
+      () => {
+        if (!cancelled) {
+          onMissing(missingMessage);
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      dracoLoader.dispose();
+    };
+  }, [onLoadStart, onMissing, onModelReady, path]);
+
+  return null;
 }

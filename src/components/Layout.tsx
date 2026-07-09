@@ -1,27 +1,31 @@
-// ============================================================================
-// 全体レイアウト — 左サイドバー / 中央3D / 右情報パネル
-// ============================================================================
-import { Sidebar } from './Sidebar';
-import { AnatomyScene } from '../scenes/AnatomyScene';
-import { ViewControls } from './ViewControls';
-import { ExerciseDetailPanel } from './ExerciseDetailPanel';
-import { MuscleDetailPanel } from './MuscleDetailPanel';
-import { useWorkoutStore } from '../store/workoutAnatomyStore';
+import { getExerciseById, getMuscleById } from "../data/muscleMap";
+import { useWorkoutAnatomyStore } from "../store/workoutAnatomyStore";
+import { AnatomyScene } from "../scenes/AnatomyScene";
+import { ExerciseDetailPanel } from "./ExerciseDetailPanel";
+import { MuscleDetailPanel } from "./MuscleDetailPanel";
+import { Sidebar } from "./Sidebar";
+import { ViewControls } from "./ViewControls";
 
 export function Layout() {
-  const selectedMuscleId = useWorkoutStore((s) => s.selectedMuscleId);
+  const selectedExerciseId = useWorkoutAnatomyStore((state) => state.selectedExerciseId);
+  const selectedMuscleId = useWorkoutAnatomyStore((state) => state.selectedMuscleId);
+  const selectedExercise = getExerciseById(selectedExerciseId);
+  const selectedMuscle = getMuscleById(selectedMuscleId);
 
   return (
-    <div className="app">
+    <div className="app-shell">
       <Sidebar />
-      <main className="viewport">
+      <main className="workbench" aria-label="3D人体モデル">
+        <div className="workbench__topbar">
+          <div>
+            <span className="eyebrow">Selected exercise</span>
+            <h1>{selectedExercise.nameJa}</h1>
+          </div>
+          <ViewControls />
+        </div>
         <AnatomyScene />
-        <ViewControls />
-        <div className="app__badge">教育・フィットネス学習用（診断・医療用途ではありません）</div>
       </main>
-      <aside className="rightpanel">
-        {selectedMuscleId ? <MuscleDetailPanel /> : <ExerciseDetailPanel />}
-      </aside>
+      <aside className="detail-panel">{selectedMuscle ? <MuscleDetailPanel muscle={selectedMuscle} /> : <ExerciseDetailPanel exercise={selectedExercise} />}</aside>
     </div>
   );
 }

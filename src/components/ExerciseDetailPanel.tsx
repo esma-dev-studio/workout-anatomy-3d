@@ -1,106 +1,112 @@
-// ============================================================================
-// 右パネル(種目) — 種目名・カテゴリ・筋肉(役割別)・動作概要・フォーム・ミス・初心者
-// ============================================================================
-import { EXERCISES_BY_ID } from '../data/exercises';
-import { CATEGORY_LABEL, resolveExerciseMuscles } from '../data/muscleMap';
-import { useWorkoutStore } from '../store/workoutAnatomyStore';
-import type { MuscleRole } from '../types/workoutAnatomy';
+import { Dumbbell, Home, Info, TriangleAlert } from "lucide-react";
+import { categoryLabels } from "../data/muscles";
+import { groupTargetsByRole } from "../data/muscleMap";
+import { roleLabels } from "../utils/highlightStyle";
+import type { Exercise, HomeEquipment, MuscleRole } from "../types/workoutAnatomy";
 
-const ROLE_LABEL: Record<MuscleRole, string> = {
-  primary: '主働筋',
-  secondary: '補助筋',
-  stabilizer: '安定筋',
-  warning: '注意部位',
+type ExerciseDetailPanelProps = {
+  exercise: Exercise;
 };
 
-export function ExerciseDetailPanel() {
-  const selectedExerciseId = useWorkoutStore((s) => s.selectedExerciseId);
-  const selectMuscle = useWorkoutStore((s) => s.selectMuscle);
-  const isolatedMuscleId = useWorkoutStore((s) => s.isolatedMuscleId);
-  const setIsolatedMuscle = useWorkoutStore((s) => s.setIsolatedMuscle);
+const roleOrder: MuscleRole[] = ["primary", "secondary", "stabilizer", "warning"];
 
-  if (!selectedExerciseId) {
-    return (
-      <div className="panel panel--empty">
-        <p className="panel__hint">左の一覧から種目を選ぶと、使う筋肉と解説が表示されます。</p>
-      </div>
-    );
-  }
-  const exercise = EXERCISES_BY_ID[selectedExerciseId];
-  const resolved = resolveExerciseMuscles(exercise);
-  const roles: MuscleRole[] = ['primary', 'secondary', 'stabilizer', 'warning'];
+const difficultyLabels = {
+  beginner: "初級",
+  intermediate: "中級",
+  advanced: "上級",
+};
+
+const equipmentLabels: Record<HomeEquipment, string> = {
+  bodyweight: "自重",
+  dumbbell: "ダンベル",
+  band: "チューブ",
+  chair: "椅子",
+  towel: "タオル",
+  mat: "マット",
+  ab_wheel: "腹筋ローラー",
+};
+
+function DetailList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <section className="detail-section">
+      <h3>{title}</h3>
+      <ul>
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ExerciseDetailPanel({ exercise }: ExerciseDetailPanelProps) {
+  const groupedTargets = groupTargetsByRole(exercise);
 
   return (
-    <div className="panel">
-      <div className="panel__head">
-        <div className="panel__title">{exercise.nameJa}</div>
-        <div className="panel__subtitle">{exercise.nameEn}</div>
-      </div>
-      <div className="panel__badges">
-        <span className="badge badge--cat">{CATEGORY_LABEL[exercise.category]}</span>
-        <span className="badge badge--outline">{exercise.movementPattern}</span>
+    <div className="detail-content">
+      <div className="detail-heading">
+        <Dumbbell aria-hidden="true" />
+        <div>
+          <span>{categoryLabels[exercise.category]} / {exercise.movementPattern}</span>
+          <h2>{exercise.nameJa}</h2>
+          <p>{exercise.nameEn}</p>
+        </div>
       </div>
 
-      <p className="panel__desc">{exercise.description}</p>
+      {exercise.homeFriendly ? (
+        <section className="home-summary">
+          <Home aria-hidden="true" />
+          <div>
+            <strong>自宅メニュー対応</strong>
+            <span>
+              {(exercise.equipment ?? []).map((equipment) => equipmentLabels[equipment]).join(" / ")}
+              {exercise.difficulty ? ` ・ ${difficultyLabels[exercise.difficulty]}` : ""}
+            </span>
+          </div>
+        </section>
+      ) : null}
 
-      <div className="muscle-groups">
-        {roles.map((role) => {
-          const items = resolved.filter((r) => r.role === role);
-          if (items.length === 0) return null;
+      <section className="detail-section">
+        <h3>筋肉マップ</h3>
+        {roleOrder.map((role) => {
+          const muscles = groupedTargets[role];
+          if (muscles.length === 0) {
+            return null;
+          }
+
           return (
-            <div key={role} className={`muscle-group muscle-group--${role}`}>
-              <div className="muscle-group__label">
-                <span className={`role-dot role-dot--${role}`} />
-                {ROLE_LABEL[role]}
-              </div>
-              <div className="muscle-chips">
-                {items.map(({ muscle }) => (
-                  <button
-                    key={muscle.id}
-                    className={`muscle-chip muscle-chip--${role}`}
-                    onClick={() => selectMuscle(muscle.id, muscle.modelAvailable)}
-                    title={muscle.modelAvailable ? 'クリックで詳細・フォーカス' : '3Dモデル未対応'}
-                  >
+            <div className="role-row" key={role}>
+              <span className={`role-badge role-badge--${role}`}>{roleLabels[role]}</span>
+              <div className="tag-list">
+                {muscles.map((muscle) => (
+                  <span className="text-tag" key={muscle.id}>
                     {muscle.nameJa}
-                    {!muscle.modelAvailable && <span className="muscle-chip__na">模型未対応</span>}
-                  </button>
+                  </span>
                 ))}
               </div>
             </div>
           );
         })}
+      </section>
+
+      <section className="detail-section">
+        <h3>動作概要</h3>
+        <p>{exercise.description}</p>
+      </section>
+
+      <DetailList title="フォーム上の注意点" items={exercise.formTips} />
+      <DetailList title="よくあるミス" items={exercise.commonMistakes} />
+      <DetailList title="初心者向けポイント" items={exercise.beginnerTips} />
+
+      <div className="disclaimer">
+        <Info aria-hidden="true" />
+        <span>教育・フィットネス学習用途の表示です。痛みや既往歴がある場合は専門家に相談してください。</span>
       </div>
 
-      <TipsBlock title="動作のポイント" items={exercise.formTips} />
-      <TipsBlock title="よくあるミス" items={exercise.commonMistakes} tone="warn" />
-      <TipsBlock title="初心者向けポイント" items={exercise.beginnerTips} tone="ok" />
-
-      {isolatedMuscleId && (
-        <button className="btn btn--block" onClick={() => setIsolatedMuscle(null)}>
-          単独表示を解除
-        </button>
-      )}
-    </div>
-  );
-}
-
-function TipsBlock({
-  title,
-  items,
-  tone,
-}: {
-  title: string;
-  items: string[];
-  tone?: 'warn' | 'ok';
-}) {
-  return (
-    <div className={`tips${tone ? ' tips--' + tone : ''}`}>
-      <div className="tips__title">{title}</div>
-      <ul>
-        {items.map((t, i) => (
-          <li key={i}>{t}</li>
-        ))}
-      </ul>
+      <div className="warning-note">
+        <TriangleAlert aria-hidden="true" />
+        <span>黄色の部位はフォーム確認ポイントです。</span>
+      </div>
     </div>
   );
 }

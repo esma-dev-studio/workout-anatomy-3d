@@ -1,163 +1,100 @@
-// ============================================================================
-// 実写筋肉モデル(muscles.glb / BodyParts3D由来)の読み込みと描画。
-//  - 右半身のモデルを X ミラーして全身化
-//  - バウンディングボックスから中心・スケールを算出してフレームに整列
-//  - 各メッシュを筋肉ID(Muscle.id)へ対応づけ、対応の無いものは文脈メッシュに
-//  - 三角筋の全体メッシュはパーツと重なるため除外
-//  - ハイライトは MuscleHighlighter に委譲
-// ============================================================================
-import { useEffect, useMemo } from 'react';
-import * as THREE from 'three';
-import { useGLTF } from '@react-three/drei';
-import type { ThreeEvent } from '@react-three/fiber';
-import { useWorkoutStore, currentRoleMap } from '../store/workoutAnatomyStore';
-import { EXERCISES_BY_ID } from '../data/exercises';
-import { MUSCLES_URL, DRACO_PATH } from '../data/muscleMap';
-import { ancestryText, isExcludedMesh, muscleIdForMesh } from '../utils/meshMapping';
-import { labelAnchorFromBox } from '../utils/labelPlacement';
-import { applyHighlight } from './MuscleHighlighter';
+import { useCallback, useState } from "react";
+import * as THREE from "three";
+import { ThreeEvent } from "@react-three/fiber";
+import { useWorkoutAnatomyStore } from "../store/workoutAnatomyStore";
+import { getModelMeshNames, resolveMuscleFromObject } from "../utils/meshMapping";
+import { LabelOverlay } from "../components/LabelOverlay";
+import { DevelopmentMuscleModel } from "./DevelopmentMuscleModel";
+import { FriendlyFace } from "./FriendlyFace";
+import { ModelLoader } from "./ModelLoader";
+import { MuscleHighlighter } from "./MuscleHighlighter";
 
-useGLTF.preload(MUSCLES_URL, DRACO_PATH);
+type MuscleModelProps = {
+  onSceneReady: (scene: THREE.Object3D | null) => void;
+};
 
-const TARGET_HEIGHT = 1.6;
-const MUSCLE_BASE = new THREE.Color('#8f544e');
+export function MuscleModel({ onSceneReady }: MuscleModelProps) {
+  const [scene, setScene] = useState<THREE.Object3D | null>(null);
+  const [useDevelopmentModel, setUseDevelopmentModel] = useState(false);
+  const setSelectedMuscleId = useWorkoutAnatomyStore((state) => state.setSelectedMuscleId);
+  const setMeshNames = useWorkoutAnatomyStore((state) => state.setMeshNames);
+  const setModelStatus = useWorkoutAnatomyStore((state) => state.setModelStatus);
 
-interface Processed {
-  root: THREE.Group;
-  meshesByMuscle: Map<string, THREE.Mesh[]>;
-  contextMeshes: THREE.Mesh[];
-  fit: { scale: number; position: [number, number, number] };
-  anchors: Record<string, [number, number, number]>;
-}
+  const handleLoadStart = useCallback(() => {
+    setUseDevelopmentModel(false);
+    setModelStatus("loading");
+  }, [setModelStatus]);
 
-function isMeshObj(o: THREE.Object3D): o is THREE.Mesh {
-  return (o as THREE.Mesh).isMesh === true;
-}
+  const handleModelReady = useCallback(
+    (loadedScene: THREE.Object3D, meshNames: string[]) => {
+      setUseDevelopmentModel(false);
+      setScene(loadedScene);
+      onSceneReady(loadedScene);
+      setMeshNames(meshNames);
+      setModelStatus("ready");
+    },
+    [onSceneReady, setMeshNames, setModelStatus],
+  );
 
-function process(scene: THREE.Object3D): Processed {
-  const root = scene.clone(true) as THREE.Group;
+  const handleMissing = useCallback(
+    (message: string) => {
+      setScene(null);
+      onSceneReady(null);
+      setMeshNames([]);
+      setUseDevelopmentModel(true);
+      setModelStatus("missing", `${message} 現在は開発用の仮3D筋肉モデルを表示しています。`);
+    },
+    [onSceneReady, setMeshNames, setModelStatus],
+  );
 
-  // 右半身のグループを複製しXミラーして左半身を生成
-  const mirror = new THREE.Group();
-  mirror.name = 'MirrorLeft';
-  for (const child of [...root.children]) {
-    mirror.add(child.clone(true));
-  }
-  mirror.scale.x = -1;
-  root.add(mirror);
+  const handleDevelopmentSceneReady = useCallback(
+    (developmentScene: THREE.Object3D | null) => {
+      if (!developmentScene) {
+        if (useDevelopmentModel) {
+          setScene(null);
+          onSceneReady(null);
+          setMeshNames([]);
+        }
+        return;
+      }
 
-  const meshesByMuscle = new Map<string, THREE.Mesh[]>();
-  const contextMeshes: THREE.Mesh[] = [];
+      setScene(developmentScene);
+      onSceneReady(developmentScene);
+      setMeshNames(getModelMeshNames(developmentScene));
+    },
+    [onSceneReady, setMeshNames, useDevelopmentModel],
+  );
 
-  root.traverse((obj) => {
-    if (!isMeshObj(obj)) return;
-    const mesh = obj;
-    const ancestry = ancestryText(mesh);
-
-    // 材質を個別化(ハイライトで色/発光を変えるため)
-    mesh.material = new THREE.MeshStandardMaterial({
-      color: MUSCLE_BASE.clone(),
-      roughness: 0.6,
-      metalness: 0.02,
-    });
-
-    if (isExcludedMesh(ancestry)) {
-      mesh.visible = false;
-      mesh.userData.excluded = true;
-      return;
-    }
-    const muscleId = muscleIdForMesh(ancestry);
-    if (muscleId) {
-      mesh.userData.muscleId = muscleId;
-      if (!meshesByMuscle.has(muscleId)) meshesByMuscle.set(muscleId, []);
-      meshesByMuscle.get(muscleId)!.push(mesh);
-    } else {
-      contextMeshes.push(mesh);
-    }
-  });
-
-  // 正規化(中心を原点へ、全高を TARGET_HEIGHT に)
-  root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root);
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-  const scale = size.y > 0 ? TARGET_HEIGHT / size.y : 1;
-  const fit = {
-    scale,
-    position: [-center.x * scale, -center.y * scale + 0.05, -center.z * scale] as [
-      number,
-      number,
-      number,
-    ],
-  };
-
-  // 筋肉ごとのラベルアンカー(ワールド座標)
-  const anchors: Record<string, [number, number, number]> = {};
-  const b = new THREE.Box3();
-  for (const [muscleId, meshes] of meshesByMuscle) {
-    b.makeEmpty();
-    for (const mesh of meshes) b.expandByObject(mesh);
-    if (b.isEmpty()) continue;
-    const local = labelAnchorFromBox(b);
-    anchors[muscleId] = [
-      fit.position[0] + local[0] * scale,
-      fit.position[1] + local[1] * scale,
-      fit.position[2] + local[2] * scale,
-    ];
-  }
-
-  return { root, meshesByMuscle, contextMeshes, fit, anchors };
-}
-
-export function MuscleModel() {
-  const { scene } = useGLTF(MUSCLES_URL, DRACO_PATH);
-  const processed = useMemo(() => process(scene), [scene]);
-
-  const setMuscleAnchors = useWorkoutStore((s) => s.setMuscleAnchors);
-  const setModelReady = useWorkoutStore((s) => s.setModelReady);
-  const selectMuscle = useWorkoutStore((s) => s.selectMuscle);
-
-  const selectedExerciseId = useWorkoutStore((s) => s.selectedExerciseId);
-  const selectedMuscleId = useWorkoutStore((s) => s.selectedMuscleId);
-  const isolatedMuscleId = useWorkoutStore((s) => s.isolatedMuscleId);
-  const displayMode = useWorkoutStore((s) => s.displayMode);
-  const opacity = useWorkoutStore((s) => s.opacity);
-
-  useEffect(() => {
-    setMuscleAnchors(processed.anchors);
-    setModelReady(true);
-  }, [processed, setMuscleAnchors, setModelReady]);
-
-  useEffect(() => {
-    const exercise = selectedExerciseId ? EXERCISES_BY_ID[selectedExerciseId] : undefined;
-    applyHighlight(
-      { meshesByMuscle: processed.meshesByMuscle, contextMeshes: processed.contextMeshes },
-      {
-        roleMap: currentRoleMap(exercise),
-        selectedMuscleId,
-        isolatedMuscleId,
-        displayMode,
-        opacity,
-      },
-    );
-  }, [processed, selectedExerciseId, selectedMuscleId, isolatedMuscleId, displayMode, opacity]);
-
-  const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
-    e.stopPropagation();
-    const muscleId = (e.object.userData.muscleId as string | undefined) ?? null;
-    selectMuscle(muscleId, !!muscleId);
-  };
+  const handlePointerDown = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      const muscle = resolveMuscleFromObject(event.object);
+      if (muscle) {
+        setSelectedMuscleId(muscle.id);
+      }
+    },
+    [setSelectedMuscleId],
+  );
 
   return (
-    <group
-      position={processed.fit.position}
-      scale={processed.fit.scale}
-      onClick={handleClick}
-    >
-      <primitive object={processed.root} />
-    </group>
+    <>
+      <ModelLoader path="/models/anatomy/muscles.glb" onLoadStart={handleLoadStart} onModelReady={handleModelReady} onMissing={handleMissing} />
+      {useDevelopmentModel ? (
+        <group onPointerDown={handlePointerDown}>
+          <FriendlyFace />
+          <DevelopmentMuscleModel onSceneReady={handleDevelopmentSceneReady} />
+          {scene ? <MuscleHighlighter scene={scene} /> : null}
+          {scene ? <LabelOverlay scene={scene} /> : null}
+        </group>
+      ) : null}
+      {!useDevelopmentModel && scene ? (
+        <group onPointerDown={handlePointerDown}>
+          <FriendlyFace />
+          <primitive object={scene} />
+          <MuscleHighlighter scene={scene} />
+          <LabelOverlay scene={scene} />
+        </group>
+      ) : null}
+    </>
   );
 }

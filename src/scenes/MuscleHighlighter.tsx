@@ -1,79 +1,122 @@
-// ============================================================================
-// ハイライトの適用
-// 現在の種目の役割・選択・単独表示・表示モード・不透明度から、
-// 各筋肉メッシュの材質(色・発光・不透明度・表示)を更新する。
-// ============================================================================
-import * as THREE from 'three';
-import type { DisplayMode, MuscleRole } from '../types/workoutAnatomy';
-import { styleFor, type HighlightState } from '../utils/highlightStyle';
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { getExerciseById, getTargetMap } from "../data/muscleMap";
+import { muscles } from "../data/muscles";
+import { useWorkoutAnatomyStore } from "../store/workoutAnatomyStore";
+import { createGlowMaterial, createHighlightMaterial, createIsolatedMaterial } from "../utils/highlightStyle";
+import type { ExerciseMuscleMap } from "../types/workoutAnatomy";
+import { resolveMuscleFromObject } from "../utils/meshMapping";
 
-export interface HighlightInput {
-  /** muscleId → 実メッシュ配列 */
-  meshesByMuscle: Map<string, THREE.Mesh[]>;
-  /** 対応の無い(文脈用)メッシュ */
-  contextMeshes: THREE.Mesh[];
-}
+const glowMeshKey = "workoutGlowMesh";
 
-export interface HighlightParams {
-  roleMap: Record<string, { role: MuscleRole; intensity: number }>;
-  selectedMuscleId: string | null;
-  isolatedMuscleId: string | null;
-  displayMode: DisplayMode;
-  opacity: number;
-}
+type MuscleHighlighterProps = {
+  scene: THREE.Object3D;
+};
 
-function resolveState(
-  muscleId: string,
-  p: HighlightParams,
-): { state: HighlightState | 'hidden'; intensity: number } {
-  if (p.isolatedMuscleId && muscleId !== p.isolatedMuscleId) return { state: 'hidden', intensity: 1 };
-  if (muscleId === p.selectedMuscleId) return { state: 'selected', intensity: 5 };
-
-  const entry = p.roleMap[muscleId];
-  const role = entry?.role;
-  const intensity = entry?.intensity ?? 1;
-
-  if (role === 'primary') return { state: 'primary', intensity };
-  if (role === 'secondary')
-    return { state: p.displayMode === 'primaryOnly' ? 'context' : 'secondary', intensity };
-  if (role === 'stabilizer')
-    return { state: p.displayMode === 'primaryOnly' ? 'context' : 'stabilizer', intensity };
-  // 役割なし(または warning=メッシュ無し) → 文脈
-  return { state: 'context', intensity: 1 };
-}
-
-function paintMesh(mesh: THREE.Mesh, state: HighlightState, intensity: number, opacity: number) {
-  const s = styleFor(state, intensity, opacity);
-  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  for (const mat of mats) {
-    const m = mat as THREE.MeshStandardMaterial;
-    if (m.color) m.color.set(s.color);
-    if (m.emissive) {
-      m.emissive.set(s.emissive);
-      m.emissiveIntensity = s.emissiveIntensity;
-    }
-    m.transparent = s.transparent;
-    m.opacity = s.opacity;
-    m.depthWrite = !s.transparent;
+function disposeDynamicMaterial(mesh: THREE.Mesh) {
+  const material = mesh.userData.dynamicHighlightMaterial as THREE.Material | undefined;
+  if (material) {
+    material.dispose();
+    mesh.userData.dynamicHighlightMaterial = undefined;
   }
 }
 
-export function applyHighlight(input: HighlightInput, p: HighlightParams) {
-  for (const [muscleId, meshes] of input.meshesByMuscle) {
-    const { state, intensity } = resolveState(muscleId, p);
-    for (const mesh of meshes) {
-      if (state === 'hidden') {
-        mesh.visible = false;
-        continue;
+function disposeGlowMesh(mesh: THREE.Mesh) {
+  const glowMesh = mesh.userData[glowMeshKey] as THREE.Mesh | undefined;
+  if (!glowMesh) {
+    return;
+  }
+
+  mesh.remove(glowMesh);
+  const material = glowMesh.material;
+  if (Array.isArray(material)) {
+    material.forEach((item) => item.dispose());
+  } else {
+    material.dispose();
+  }
+  mesh.userData[glowMeshKey] = undefined;
+}
+
+function attachGlowMesh(mesh: THREE.Mesh, target: ExerciseMuscleMap, selected: boolean) {
+  const glowMaterial = createGlowMaterial(target, selected);
+  const glowMesh = new THREE.Mesh(mesh.geometry, glowMaterial);
+
+  glowMesh.name = `${mesh.name || "muscle"}_glow`;
+  glowMesh.userData.isWorkoutGlow = true;
+  glowMesh.renderOrder = 20;
+  glowMesh.scale.setScalar(selected ? 1.055 : 1.035);
+  glowMesh.raycast = () => null;
+
+  mesh.add(glowMesh);
+  mesh.userData[glowMeshKey] = glowMesh;
+}
+
+export function MuscleHighlighter({ scene }: MuscleHighlighterProps) {
+  const selectedExerciseId = useWorkoutAnatomyStore((state) => state.selectedExerciseId);
+  const selectedMuscleId = useWorkoutAnatomyStore((state) => state.selectedMuscleId);
+  const displayMode = useWorkoutAnatomyStore((state) => state.displayMode);
+  const opacity = useWorkoutAnatomyStore((state) => state.opacity);
+  const isolatedMuscleId = useWorkoutAnatomyStore((state) => state.isolatedMuscleId);
+
+  const targetMap = useMemo(() => {
+    const exercise = getExerciseById(selectedExerciseId);
+    return getTargetMap(exercise, displayMode);
+  }, [displayMode, selectedExerciseId]);
+
+  useEffect(() => {
+    scene.traverse((object) => {
+      if (!(object as THREE.Mesh).isMesh || object.userData.isWorkoutGlow) {
+        return;
       }
-      mesh.visible = true;
-      paintMesh(mesh, state, intensity, p.opacity);
-    }
-  }
-  // 文脈メッシュ: 単独表示中は隠す。それ以外は薄く表示。
-  const contextVisible = !p.isolatedMuscleId;
-  for (const mesh of input.contextMeshes) {
-    mesh.visible = contextVisible;
-    if (contextVisible) paintMesh(mesh, 'context', 1, p.opacity);
-  }
+
+      const mesh = object as THREE.Mesh;
+      const muscle = resolveMuscleFromObject(mesh);
+      const target = muscle ? targetMap.get(muscle.id) : undefined;
+      const isSelected = Boolean(muscle && muscle.id === selectedMuscleId);
+      const isIsolated = Boolean(isolatedMuscleId);
+
+      mesh.userData.muscleId = muscle?.id ?? null;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      disposeGlowMesh(mesh);
+      disposeDynamicMaterial(mesh);
+
+      const nextMaterial = isIsolated
+        ? createIsolatedMaterial(Boolean(muscle && muscle.id === isolatedMuscleId))
+        : createHighlightMaterial(target, opacity, isSelected);
+
+      nextMaterial.name = muscle ? `highlight_${muscle.id}` : "highlight_unmapped";
+      mesh.userData.dynamicHighlightMaterial = nextMaterial;
+      mesh.material = nextMaterial;
+
+      if (!isIsolated && target) {
+        attachGlowMesh(mesh, target, isSelected);
+      }
+    });
+
+    return () => {
+      scene.traverse((object) => {
+        if ((object as THREE.Mesh).isMesh && !object.userData.isWorkoutGlow) {
+          const mesh = object as THREE.Mesh;
+          disposeGlowMesh(mesh);
+          disposeDynamicMaterial(mesh);
+        }
+      });
+    };
+  }, [isolatedMuscleId, opacity, scene, selectedMuscleId, targetMap]);
+
+  useEffect(() => {
+    const mappedIds = new Set(muscles.map((muscle) => muscle.id));
+    scene.traverse((object) => {
+      if ((object as THREE.Mesh).isMesh && !object.userData.isWorkoutGlow) {
+        const muscleId = (object as THREE.Mesh).userData.muscleId as string | null;
+        if (muscleId && !mappedIds.has(muscleId)) {
+          (object as THREE.Mesh).userData.muscleId = null;
+        }
+      }
+    });
+  }, [scene]);
+
+  return null;
 }

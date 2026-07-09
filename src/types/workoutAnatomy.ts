@@ -1,70 +1,67 @@
-// ============================================================================
-// Workout Anatomy 3D — 型定義
-// 3Dモデル・筋肉マスタ・種目マスタ・UI状態を共通で参照する型を集約する。
-// ============================================================================
+export type BodyCategory = "chest" | "back" | "shoulder" | "arm" | "core" | "leg";
 
-/** 筋肉カテゴリ */
-export type MuscleCategory = 'chest' | 'back' | 'shoulder' | 'arm' | 'core' | 'leg';
+export type MuscleRole = "primary" | "secondary" | "stabilizer" | "warning";
 
-/** 種目の動作パターン */
-export type MovementPattern = 'push' | 'pull' | 'squat' | 'hinge' | 'carry' | 'core';
-
-/** 種目内での筋肉の役割 */
-export type MuscleRole = 'primary' | 'secondary' | 'stabilizer' | 'warning';
-
-/** 筋肉マスタ */
-export interface Muscle {
+export type Muscle = {
   id: string;
   nameJa: string;
   nameEn: string;
-  category: MuscleCategory;
-  side: 'left' | 'right' | 'center' | 'both';
-  /** GLB内のメッシュ名(部分一致キーワード)。空配列は「現行モデル未対応」 */
+  category: BodyCategory;
+  side: "left" | "right" | "center" | "both";
   meshNames: string[];
-  /** 現行の3Dモデルに実メッシュが存在するか(未対応筋を明示するため) */
-  modelAvailable: boolean;
-  /** 部位/位置の説明 */
-  position: string;
   description: string;
   function: string;
   relatedExercises: string[];
-  /** 注意部位(関節など。筋肉ではない)フラグ */
-  isWarningTarget?: boolean;
-}
+};
 
-/** 種目における筋肉の割り当て */
-export interface ExerciseMuscleMap {
+export type ExerciseMuscleMap = {
   muscleId: string;
   role: MuscleRole;
-  /** 関与の強さ 1〜5 */
   intensity: number;
-}
+};
 
-/** 種目マスタ */
-export interface Exercise {
+export type MovementPattern = "push" | "pull" | "squat" | "hinge" | "carry" | "core";
+
+export type HomeEquipment = "bodyweight" | "dumbbell" | "band" | "chair" | "towel" | "mat" | "ab_wheel";
+
+export type ExerciseDifficulty = "beginner" | "intermediate" | "advanced";
+
+export type Exercise = {
   id: string;
   nameJa: string;
   nameEn: string;
-  category: MuscleCategory;
+  category: BodyCategory;
   movementPattern: MovementPattern;
   targetMuscles: ExerciseMuscleMap[];
   description: string;
   formTips: string[];
   commonMistakes: string[];
   beginnerTips: string[];
-}
+  homeFriendly?: boolean;
+  equipment?: HomeEquipment[];
+  difficulty?: ExerciseDifficulty;
+};
 
-/** 表示モード */
-export type DisplayMode = 'primaryOnly' | 'primaryAndSecondary' | 'includeWarnings';
+export type HomeWorkoutItem = {
+  exerciseId: string;
+  prescription: string;
+};
 
-/** ラベル表示モード */
-export type LabelMode = 'none' | 'major' | 'all';
+export type HomeWorkout = {
+  id: string;
+  nameJa: string;
+  focus: string;
+  durationMinutes: number;
+  level: ExerciseDifficulty;
+  description: string;
+  rounds: string;
+  items: HomeWorkoutItem[];
+};
 
-/** 視点プリセット */
-export type CameraView = 'front' | 'back' | 'left' | 'right' | 'iso';
+export type DisplayMode = "primaryOnly" | "primaryAndSecondary" | "includeWarnings";
 
-/** カメラ操作コマンド */
-export type CameraCommand =
-  | { type: 'preset'; view: CameraView }
-  | { type: 'focus'; target: [number, number, number] }
-  | { type: 'reset' };
+export type LabelMode = "none" | "major" | "all";
+
+export type CameraView = "front" | "back" | "left" | "right" | "oblique";
+
+export type ModelStatus = "idle" | "loading" | "ready" | "missing" | "error";

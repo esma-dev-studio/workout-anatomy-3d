@@ -1,57 +1,42 @@
-// ============================================================================
-// カメラ制御ユーティリティ — 視点プリセットとフォーカス距離の計算
-// ============================================================================
-import type { CameraView } from '../types/workoutAnatomy';
+import * as THREE from "three";
+import { getMuscleById } from "../data/muscleMap";
+import { getMuscleWorldBox, getMuscleWorldCenter } from "./meshMapping";
+import type { CameraView } from "../types/workoutAnatomy";
 
-type Vec3 = [number, number, number];
-
-export const DEFAULT_DISTANCE = 2.7;
-export const MODEL_CENTER: Vec3 = [0, 0.05, 0];
-export const DEFAULT_VIEW: { position: Vec3; target: Vec3 } = {
-  position: [1.6, 0.55, 2.0],
-  target: MODEL_CENTER,
+const viewDirections: Record<CameraView, THREE.Vector3> = {
+  front: new THREE.Vector3(0, 0.18, 1),
+  back: new THREE.Vector3(0, 0.18, -1),
+  left: new THREE.Vector3(-1, 0.12, 0),
+  right: new THREE.Vector3(1, 0.12, 0),
+  oblique: new THREE.Vector3(0.78, 0.34, 0.88),
 };
 
-/** 視点プリセット。モデルは正面(+Z)を向く。left/right はモデル自身の左右 */
-export function presetView(view: CameraView): { position: Vec3; target: Vec3 } {
-  const d = DEFAULT_DISTANCE;
-  const t = MODEL_CENTER;
-  switch (view) {
-    case 'front':
-      return { position: [0, t[1], d], target: t };
-    case 'back':
-      return { position: [0, t[1], -d], target: t };
-    case 'right':
-      return { position: [-d, t[1], 0], target: t };
-    case 'left':
-      return { position: [d, t[1], 0], target: t };
-    case 'iso':
-    default:
-      return { position: DEFAULT_VIEW.position, target: t };
+export function getFocusTarget(scene: THREE.Object3D | null, muscleId: string | null): THREE.Vector3 {
+  if (scene && muscleId) {
+    const muscle = getMuscleById(muscleId);
+    const center = muscle ? getMuscleWorldCenter(scene, muscle) : null;
+    if (center) {
+      return center;
+    }
   }
+
+  return new THREE.Vector3(0, 0.12, 0);
 }
 
-/** 部位フォーカス時のカメラ位置(現在の方向を保ちつつ一定距離まで寄る) */
-export function focusView(
-  target: Vec3,
-  currentCamPos: Vec3,
-  distance = 1.2,
-): { position: Vec3; target: Vec3 } {
-  const dir: Vec3 = [
-    currentCamPos[0] - target[0],
-    currentCamPos[1] - target[1],
-    currentCamPos[2] - target[2],
-  ];
-  let len = Math.hypot(dir[0], dir[1], dir[2]);
-  if (len < 1e-4) {
-    dir[0] = 0;
-    dir[1] = 0.2;
-    dir[2] = 1;
-    len = Math.hypot(dir[0], dir[1], dir[2]);
+export function getFocusDistance(scene: THREE.Object3D | null, muscleId: string | null): number {
+  if (scene && muscleId) {
+    const muscle = getMuscleById(muscleId);
+    const box = muscle ? getMuscleWorldBox(scene, muscle) : null;
+    if (box) {
+      const size = box.getSize(new THREE.Vector3()).length();
+      return Math.max(2.4, Math.min(4.3, size * 4.2));
+    }
   }
-  const k = distance / len;
-  return {
-    position: [target[0] + dir[0] * k, target[1] + dir[1] * k, target[2] + dir[2] * k],
-    target,
-  };
+
+  return 5.6;
+}
+
+export function getCameraPosition(cameraView: CameraView, target: THREE.Vector3, distance: number): THREE.Vector3 {
+  const direction = viewDirections[cameraView].clone().normalize();
+  return target.clone().add(direction.multiplyScalar(distance));
 }

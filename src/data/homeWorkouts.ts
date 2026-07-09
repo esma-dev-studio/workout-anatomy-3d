@@ -1,0 +1,68 @@
+import type { HomeWorkout } from "../types/workoutAnatomy";
+
+export const homeWorkouts: HomeWorkout[] = [
+  {
+    id: "home_full_body_20",
+    nameJa: "自宅全身 20分",
+    focus: "胸・脚・背中・体幹",
+    durationMinutes: 20,
+    level: "beginner",
+    description: "器具なし中心で、全身を一通り動かす短時間メニュー。",
+    rounds: "2-3周 / 種目間30-45秒休憩",
+    items: [
+      { exerciseId: "push_up", prescription: "8-12回" },
+      { exerciseId: "squat", prescription: "12-15回" },
+      { exerciseId: "one_arm_dumbbell_row", prescription: "左右10回" },
+      { exerciseId: "glute_bridge", prescription: "12-15回" },
+      { exerciseId: "plank", prescription: "20-40秒" },
+    ],
+  },
+  {
+    id: "home_upper_body",
+    nameJa: "自宅上半身",
+    focus: "胸・肩・背中・腕",
+    durationMinutes: 18,
+    level: "intermediate",
+    description: "腕立てとローイングを組み合わせ、押す筋肉と引く筋肉を同じ日に確認するメニュー。",
+    rounds: "3周 / きつい種目は回数を半分に調整",
+    items: [
+      { exerciseId: "push_up", prescription: "8-15回" },
+      { exerciseId: "pike_push_up", prescription: "6-10回" },
+      { exerciseId: "one_arm_dumbbell_row", prescription: "左右10-12回" },
+      { exerciseId: "arm_curl", prescription: "10-12回" },
+      { exerciseId: "side_plank", prescription: "左右15-30秒" },
+    ],
+  },
+  {
+    id: "home_lower_core",
+    nameJa: "下半身・体幹",
+    focus: "脚・お尻・腹部",
+    durationMinutes: 16,
+    level: "beginner",
+    description: "自重で脚とお尻を鍛え、最後に腰を反らせない体幹制御を入れるメニュー。",
+    rounds: "2-3周 / フォームが崩れる前に休む",
+    items: [
+      { exerciseId: "squat", prescription: "12-15回" },
+      { exerciseId: "reverse_lunge", prescription: "左右8-10回" },
+      { exerciseId: "glute_bridge", prescription: "12-18回" },
+      { exerciseId: "dead_bug", prescription: "左右8-10回" },
+      { exerciseId: "plank", prescription: "20-45秒" },
+    ],
+  },
+  {
+    id: "home_core_push_abs",
+    nameJa: "腕立て・腹筋集中",
+    focus: "胸・腕・腹筋・体幹",
+    durationMinutes: 15,
+    level: "intermediate",
+    description: "腕立て伏せで上半身を入れてから、腹筋ローラーと腹筋で体幹を強く光らせる短時間メニュー。",
+    rounds: "2-3周 / 腹筋ローラーはフォーム優先",
+    items: [
+      { exerciseId: "push_up", prescription: "8-15回" },
+      { exerciseId: "ab_wheel_rollout", prescription: "6-10回" },
+      { exerciseId: "crunch", prescription: "12-20回" },
+      { exerciseId: "side_plank", prescription: "左右20-30秒" },
+      { exerciseId: "plank", prescription: "30-45秒" },
+    ],
+  },
+];

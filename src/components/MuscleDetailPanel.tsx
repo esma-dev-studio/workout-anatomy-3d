@@ -1,76 +1,61 @@
-// ============================================================================
-// 右パネル(筋肉) — 筋肉名・英名・位置・役割・説明・関連する種目
-// ============================================================================
-import { MUSCLES_BY_ID } from '../data/muscles';
-import { EXERCISES_BY_ID } from '../data/exercises';
-import { CATEGORY_LABEL } from '../data/muscleMap';
-import { useWorkoutStore } from '../store/workoutAnatomyStore';
+import { ArrowLeft, Focus, MapPinned } from "lucide-react";
+import { exercises } from "../data/exercises";
+import { categoryLabels } from "../data/muscles";
+import { useWorkoutAnatomyStore } from "../store/workoutAnatomyStore";
+import type { Muscle } from "../types/workoutAnatomy";
 
-export function MuscleDetailPanel() {
-  const selectedMuscleId = useWorkoutStore((s) => s.selectedMuscleId);
-  const selectMuscle = useWorkoutStore((s) => s.selectMuscle);
-  const selectExercise = useWorkoutStore((s) => s.selectExercise);
-  const focusMuscle = useWorkoutStore((s) => s.focusMuscle);
-  const isolatedMuscleId = useWorkoutStore((s) => s.isolatedMuscleId);
-  const setIsolatedMuscle = useWorkoutStore((s) => s.setIsolatedMuscle);
+type MuscleDetailPanelProps = {
+  muscle: Muscle;
+};
 
-  if (!selectedMuscleId) return null;
-  const muscle = MUSCLES_BY_ID[selectedMuscleId];
-  if (!muscle) return null;
-  const isIsolated = isolatedMuscleId === muscle.id;
+export function MuscleDetailPanel({ muscle }: MuscleDetailPanelProps) {
+  const setSelectedMuscleId = useWorkoutAnatomyStore((state) => state.setSelectedMuscleId);
+  const setSelectedExerciseId = useWorkoutAnatomyStore((state) => state.setSelectedExerciseId);
+  const setIsolatedMuscleId = useWorkoutAnatomyStore((state) => state.setIsolatedMuscleId);
+  const relatedExercises = exercises.filter((exercise) => exercise.targetMuscles.some((target) => target.muscleId === muscle.id));
 
   return (
-    <div className="panel">
-      <div className="panel__head">
+    <div className="detail-content">
+      <button className="back-button" type="button" onClick={() => setSelectedMuscleId(null)}>
+        <ArrowLeft aria-hidden="true" />
+        種目情報に戻る
+      </button>
+
+      <div className="detail-heading detail-heading--muscle">
+        <MapPinned aria-hidden="true" />
         <div>
-          <div className="panel__title">{muscle.nameJa}</div>
-          <div className="panel__subtitle">{muscle.nameEn}</div>
-        </div>
-        <button className="panel__close" onClick={() => selectMuscle(null)} aria-label="閉じる">
-          ×
-        </button>
-      </div>
-
-      <div className="panel__badges">
-        <span className="badge badge--cat">{CATEGORY_LABEL[muscle.category]}</span>
-        <span className="badge badge--outline">{muscle.position}</span>
-        {!muscle.modelAvailable && <span className="badge badge--na">3Dモデル未対応</span>}
-      </div>
-
-      <dl className="panel__dl">
-        <dt>主な役割</dt>
-        <dd>{muscle.function}</dd>
-        <dt>説明</dt>
-        <dd>{muscle.description}</dd>
-      </dl>
-
-      <div className="related">
-        <div className="related__label">関連する種目</div>
-        <div className="muscle-chips">
-          {muscle.relatedExercises
-            .map((id) => EXERCISES_BY_ID[id])
-            .filter(Boolean)
-            .map((ex) => (
-              <button key={ex.id} className="muscle-chip" onClick={() => selectExercise(ex.id)}>
-                {ex.nameJa}
-              </button>
-            ))}
+          <span>{categoryLabels[muscle.category]} / {muscle.side}</span>
+          <h2>{muscle.nameJa}</h2>
+          <p>{muscle.nameEn}</p>
         </div>
       </div>
 
-      {muscle.modelAvailable && (
-        <div className="panel__actions">
-          <button className="btn btn--primary" onClick={() => focusMuscle(muscle.id)}>
-            この筋肉にフォーカス
-          </button>
-          <button
-            className={`btn${isIsolated ? ' is-active' : ''}`}
-            onClick={() => setIsolatedMuscle(isIsolated ? null : muscle.id)}
-          >
-            単独表示
-          </button>
+      <button className="focus-button" type="button" onClick={() => setIsolatedMuscleId(muscle.id)}>
+        <Focus aria-hidden="true" />
+        この部位へフォーカス
+      </button>
+
+      <section className="detail-section">
+        <h3>位置</h3>
+        <p>{muscle.description}</p>
+      </section>
+
+      <section className="detail-section">
+        <h3>主な役割</h3>
+        <p>{muscle.function}</p>
+      </section>
+
+      <section className="detail-section">
+        <h3>関連する種目</h3>
+        <div className="related-list">
+          {relatedExercises.map((exercise) => (
+            <button type="button" key={exercise.id} onClick={() => setSelectedExerciseId(exercise.id)}>
+              <strong>{exercise.nameJa}</strong>
+              <small>{exercise.nameEn}</small>
+            </button>
+          ))}
         </div>
-      )}
+      </section>
     </div>
   );
 }
